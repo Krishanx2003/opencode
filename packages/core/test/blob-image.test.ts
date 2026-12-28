@@ -120,6 +120,11 @@ it.live("gives a reason, never the original, when there is no variant", () =>
       expect(yield* reason(rough.subarray(0, 60))).toEqual(["undecodable", "undecodable"])
       // A few bytes that say they are 900 million pixels.
       expect(yield* reason(png(30_000, 30_000))).toEqual(["too_large", "too_large"])
+      // A truncated cache file (such as an un-fsynced write before a crash) is rebuilt, not served as WebP.
+      const good = yield* keep(png(400, 200, waves))
+      const entry = path.join(dir, "cache", "blob-image", `${good}-320w-${BlobImage.Version}`)
+      yield* Effect.promise(() => fs.writeFile(entry, new Uint8Array(0)))
+      expect(yield* made(good, "320w")).toMatchObject({ format: "webp", width: 320, height: 160 })
     }).pipe(Effect.provide(app(dir)))
   }).pipe(Effect.scoped),
 )
@@ -220,6 +225,11 @@ it.live("refuses an image from before the blob store that is too large without r
         )
         .pipe(Effect.orDie)
       expect(yield* variant(hash, "320w")).toBe("too_large")
+      const empty = BlobStore.Hash.make("c".repeat(64))
+      yield* db
+        .run(sql`INSERT INTO blob (hash, mime, bytes, data, time_created) VALUES (${empty}, 'image/png', 0, X'', 1)`)
+        .pipe(Effect.orDie)
+      expect(yield* variant(empty, "320w")).toBe("undecodable")
     }).pipe(Effect.provide(app(dir)))
   }).pipe(Effect.scoped),
 )

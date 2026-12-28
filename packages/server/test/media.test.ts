@@ -413,6 +413,10 @@ it.live("serves byte ranges and image variants of media a message still referenc
       // `*` stands for whatever there is, so it needs a variant to match.
       expect((await get(`${hash(image)}/320w`, { "if-none-match": "*" })).status).toBe(304)
       expect((await get(`${hash(drawing)}/320w`, { "if-none-match": "*" })).status).toBe(422)
+      for (const nonMatch of ["W/*", 'W/"a,*,b"', '"other", *', `${tag}, *`]) {
+        expect((await get(`${hash(image)}/320w`, { "if-none-match": nonMatch })).status).toBe(200)
+        expect((await get(hash(image), { "if-none-match": nonMatch })).status).toBe(200)
+      }
 
       const refused = async (route: string, from = base) => {
         const { status, headers, body } = await get(route, {}, from)

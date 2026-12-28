@@ -15615,12 +15615,21 @@ impl crate::TaggedError for PtyFeatureUnsupportedError {
     const TAG: &'static str = "PtyFeatureUnsupportedError";
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+literal_enum! {
+MediaVariantUnavailableErrorReason {
+    OriginalSmaller => "original_smaller",
+    TooLarge => "too_large",
+    Undecodable => "undecodable",
+    Unsupported => "unsupported",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MediaVariantUnavailableError {
     #[serde(rename = "_tag")]
     pub tag: String,
     pub message: String,
-    pub reason: String,
+    pub reason: MediaVariantUnavailableErrorReason,
     pub bytes: i64,
 }
 

@@ -138,7 +138,7 @@ export class MediaVariantUnavailableError extends Schema.TaggedError<MediaVarian
   "MediaVariantUnavailableError",
   {
     message: Schema.String,
-    reason: Schema.String,
+    reason: Schema.Literals(["original_smaller", "too_large", "undecodable", "unsupported"]),
     /** Size of the original. */
     bytes: NonNegativeInt,
   },

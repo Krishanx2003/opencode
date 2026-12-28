@@ -3946,7 +3946,7 @@ export const isPtyFeatureUnsupportedError = (value: unknown): value is PtyFeatur
 export type MediaVariantUnavailableError = {
   readonly _tag: "MediaVariantUnavailableError"
   readonly message: string
-  readonly reason: string
+  readonly reason: "original_smaller" | "too_large" | "undecodable" | "unsupported"
   readonly bytes: number
 }
 export const isMediaVariantUnavailableError = (value: unknown): value is MediaVariantUnavailableError =>

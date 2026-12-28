@@ -7,6 +7,7 @@ import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { Global } from "@opencode/util/global"
 import { eq, inArray, sql } from "drizzle-orm"
 import { Cause, Clock, Context, Deferred, Effect, Layer, Schema, Semaphore } from "effect"
+import { BlobImageCodec } from "#blob-image-codec"
 import { BlobStore } from "./blob-store.js"
 import { BlobV2Table } from "./blob-store/sql.js"
 import { DatabaseBatch } from "./database/batch.js"
@@ -47,10 +48,8 @@ const SweepEvery = 60 * 60 * 1000
 /** Roughly what a file takes on disk beyond its bytes. */
 const Overhead = 2048
 
-const Native = typeof Bun === "undefined" ? undefined : (Bun.Image as typeof Bun.Image | undefined)
-
 /** Whether this runtime can make variants at all. */
-export const supported = Native !== undefined
+export const supported = BlobImageCodec.supported
 
 /** Too many variants are being made. Ask again shortly. */
 export class BusyError extends Schema.TaggedError<BusyError>()("BlobImage.BusyError", {}) {}
@@ -168,11 +167,18 @@ const layerWith = (options: { readonly cacheBytes?: number } = {}) =>
       const cached = Effect.fnUntraced(function* (file: string) {
         const kept = yield* attempt(() => readFile(file))
         if (!kept) return undefined
-        const now = new Date(yield* Clock.currentTimeMillis)
-        yield* attempt(() => utimes(file, now, now))
         // A refusal is kept as its reason, which is shorter than any WebP.
         const text = kept.length < 32 ? kept.toString() : undefined
-        return isReason(text) ? text : kept
+        // Ignore truncated or empty files (e.g. an un-fsynced write before a crash) so they are never served as WebP.
+        const value = isReason(text)
+          ? text
+          : kept.toString("ascii", 0, 4) === "RIFF" && kept.toString("ascii", 8, 12) === "WEBP"
+            ? kept
+            : undefined
+        if (value === undefined) return undefined
+        const now = new Date(yield* Clock.currentTimeMillis)
+        yield* attempt(() => utimes(file, now, now))
+        return value
       })
 
       const encoding = Semaphore.makeUnsafe(Encoding)
@@ -206,7 +212,7 @@ const layerWith = (options: { readonly cacheBytes?: number } = {}) =>
 
       const wanted = new Map<string, Deferred.Deferred<Uint8Array | Reason>>()
       const variant = Effect.fn("BlobImage.variant")(function* (hash: BlobStore.Hash, variant: Variant) {
-        if (!Native) return "unsupported"
+        if (!supported) return "unsupported"
         yield* sweepIfDue
         const name = `${hash}-${variant}-${Version}`
         const file = path.join(directory, name)
@@ -245,14 +251,18 @@ const decoderCode = (error: unknown) => {
 }
 
 async function encode(source: Source, { width, bytes }: (typeof Variants)[Variant]): Promise<Uint8Array | Reason> {
+  // Bun.Image throws ERR_INVALID_STATE (not ERR_IMAGE_*) on an empty Uint8Array, such as a 0-byte legacy blob.
+  if (source.bytes === 0) return "undecodable"
   try {
     for (const scale of [1, 0.7, 0.5]) {
       const side = Math.round(width * scale)
       for (const quality of scale === 1 ? Qualities : Qualities.slice(-1)) {
-        const made = await new Native!(source.input, { maxPixels: MaxPixels })
-          .resize(side, side * 4, { fit: "inside", withoutEnlargement: true })
-          .webp({ quality })
-          .bytes()
+        const made = await BlobImageCodec.toWebp(source.input, {
+          maxPixels: MaxPixels,
+          width: side,
+          height: side * 4,
+          quality,
+        })
         if (made.length <= bytes) return made.length < source.bytes ? made : "original_smaller"
       }
     }
