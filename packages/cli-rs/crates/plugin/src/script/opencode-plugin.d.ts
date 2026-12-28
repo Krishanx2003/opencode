@@ -5556,8 +5556,8 @@ declare module "opencode:plugin" {
       sessionView: {
         message: (input: {
           sessionID: string
-          before?: string
-          maxBytes?: string
+          before?: number
+          maxBytes?: number
         }) => Promise<SessionViewPage>
         part: (input: {
           sessionID: string

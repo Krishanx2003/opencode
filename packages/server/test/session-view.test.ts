@@ -334,6 +334,12 @@ it.live("shows a session's own media only, whatever happens to other sessions", 
         expect(detail.files[0]).toMatchObject({ mime: "text/plain", name: "a.png" })
         expect(JSON.stringify([await file(attached), detail])).not.toContain(ref)
       }
+      // Nor does an assistant row carrying an extraneous `files` ref skip scrubbing its tool output.
+      stored.run("UPDATE session_message SET data = json_set(data, '$.files', json(?)) WHERE id = 'msg_0002'", [
+        JSON.stringify([{ uri: ref, mime: "image/png", name: "a.png", source: { type: "inline" } }]),
+      ])
+      expect(await media(foreign)).toEqual({ index: 0, mime: "image/png", unavailable: true })
+      expect(await behind(foreign, "msg_0002")).not.toContain(ref)
       stored.close()
       const own = await create([call(3, `data:image/png;base64,${data}`)])
       expect(await media(own)).toEqual({ index: 0, mime: "image/png", ref, bytes: Buffer.from(data, "base64").length })

@@ -101,8 +101,9 @@ function rewriteMessage(
   item: (item: Tool.Content) => Tool.Content,
 ): MessageRow {
   const data = row.data
-  if ("files" in data && data.files?.some(isFileRef)) return { ...row, data: { ...data, files: data.files.map(file) } }
-  if ("content" in data && data.content.some((part) => toolItems(part).some(isToolFileRef)))
+  if (row.type === "user" && "files" in data && data.files?.some(isFileRef))
+    return { ...row, data: { ...data, files: data.files.map(file) } }
+  if (row.type === "assistant" && "content" in data && data.content.some((part) => toolItems(part).some(isToolFileRef)))
     return {
       ...row,
       data: {

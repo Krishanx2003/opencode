@@ -548,7 +548,9 @@ function attachment(file: File, index: number): SessionView.Attachment {
 function notice(info: SessionMessage.Synthetic | SessionMessage.System) {
   const entries = Object.entries(info.metadata ?? {})
   const short = entries.flatMap(([key, value]) =>
-    typeof value === "boolean" || typeof value === "number" || (typeof value === "string" && value.length <= 256)
+    typeof value === "boolean" ||
+    (typeof value === "number" && Number.isFinite(value)) ||
+    (typeof value === "string" && value.length <= 256)
       ? [[key, value] as const]
       : [],
   )
@@ -581,7 +583,8 @@ const list = (fields: Fields, name: string) => {
   const value = fields[name]
   return Array.isArray(value) ? value.filter(isRecord) : []
 }
-const natural = (value: number | undefined) => (value === undefined || value < 0 ? undefined : Math.floor(value))
+const natural = (value: number | undefined) =>
+  value === undefined || value < 0 || value > Number.MAX_SAFE_INTEGER ? undefined : Math.floor(value)
 const pathOf = (input: Fields) => string(input, "path") ?? string(input, "filePath") ?? string(input, "file_path")
 
 const firstLine = (text: string | undefined) => text?.trimStart().split("\n", 1)[0]?.trimEnd() || undefined
@@ -743,7 +746,12 @@ function bare(message: Exclude<SessionView.Message, SessionView.Assistant>, revi
       detailRevision: message.detailRevision ?? revise(0),
     }
   if (message.type === "synthetic" || message.type === "system")
-    return { ...message, description: undefined, metadata: undefined, metadataCut: true }
+    return {
+      ...message,
+      description: undefined,
+      metadata: undefined,
+      ...(message.metadata || message.metadataCut ? { metadataCut: true } : {}),
+    }
   return message
 }
 const clip = <Name extends string>(name: Name, text: string, length: number) =>

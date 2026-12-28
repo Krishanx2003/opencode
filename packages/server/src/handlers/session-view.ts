@@ -35,22 +35,22 @@ export const makeSessionView = Effect.gen(function* () {
   return {
     message: Effect.fn("SessionViewHandler.message")(function* (
       sessionID: Session.ID,
-      query: { readonly before?: string; readonly maxBytes?: string },
+      query: { readonly before?: number; readonly maxBytes?: number },
       request: HttpServerRequest.HttpServerRequest,
     ) {
       yield* enabled
       const page = yield* views
-        .page({ sessionID, before: integer(query.before), maxBytes: integer(query.maxBytes) })
+        .page({ sessionID, before: query.before, maxBytes: query.maxBytes })
         .pipe(Effect.catchTag("Session.NotFoundError", missingSession))
       return respond(request, page)
     }),
     part: Effect.fn("SessionViewHandler.part")(function* (
-      params: { readonly sessionID: Session.ID; readonly messageID: SessionMessage.ID; readonly ordinal: string },
+      params: { readonly sessionID: Session.ID; readonly messageID: SessionMessage.ID; readonly ordinal: number },
       query: { readonly detailRevision?: string },
       request: HttpServerRequest.HttpServerRequest,
     ) {
       yield* enabled
-      const { json, detailRevision } = yield* views.part({ ...params, ordinal: Number(params.ordinal) }).pipe(
+      const { json, detailRevision } = yield* views.part(params).pipe(
         Effect.catchTags({
           "Session.NotFoundError": missingSession,
           "Session.MessageNotFoundError": missingMessage,
@@ -62,8 +62,6 @@ export const makeSessionView = Effect.gen(function* () {
     }),
   }
 })
-
-const integer = (value: string | undefined) => (value === undefined ? undefined : Number(value))
 
 function respond(request: HttpServerRequest.HttpServerRequest, body: string) {
   // Weak, since the same body may be sent compressed or not.

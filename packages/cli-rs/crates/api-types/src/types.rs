@@ -13117,8 +13117,8 @@ pub type ExperimentalPushSettingsSetOutput = PushSettings;
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ExperimentalSessionViewMessageInput {
     pub session_id: SessionID,
-    pub before: Option<String>,
-    pub max_bytes: Option<String>,
+    pub before: Option<i64>,
+    pub max_bytes: Option<i64>,
 }
 
 string_type!(PromptMediaRef, "`Prompt.MediaRef`");

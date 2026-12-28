@@ -262,6 +262,15 @@ describe("tool summaries", () => {
           ),
         )
     expect(row("shell", { status: "streaming", input: '{"comm' })).toMatchObject({ status: "streaming" })
+    const hugeCounts = row(
+      "grep",
+      done(
+        { pattern: "x" },
+        { count: 1e20, files: [{ file: "a.ts", additions: Number.MAX_SAFE_INTEGER + 1, deletions: 1e20 }] },
+      ),
+    )
+    expect(hugeCounts.detail).toEqual({ type: "search", pattern: "x" })
+    expect(hugeCounts.files).toEqual([{ path: "a.ts" }])
   })
 })
 
@@ -376,6 +385,17 @@ describe("a message too large to send whole", () => {
     const name = `${"n".repeat(255)}🎉${huge}`
     const named = fits({ ...assistantJson, content: [{ ...tool(1), name }] })
     expect(named.content[0].name).toBe("n".repeat(255))
+    const notice = fits({ id: "msg_1", type: "synthetic", text: "hi", description: huge, time: { created: 1 } })
+    expect(notice).toMatchObject({ incomplete: true })
+    expect(notice).not.toHaveProperty("metadataCut")
+    const nonFinite = encoded({
+      id: "msg_1",
+      type: "synthetic",
+      text: "hi",
+      metadata: { ok: 1, nan: NaN, inf: Infinity },
+      time: { created: 1 },
+    })
+    expect(nonFinite).toMatchObject({ metadata: { ok: 1 }, metadataCut: true })
   })
 
   test("keeps the limit with an error of any size", () => {

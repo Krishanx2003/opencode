@@ -11,7 +11,10 @@ import {
   SessionNotFoundError,
 } from "../errors.js"
 
-const Integer = Schema.String.check(Schema.isPattern(/^(?:0|[1-9]\d{0,14})$/))
+// Reject empty, padded and non-decimal strings that Number() would accept as 0 or an integer.
+const Integer = Schema.String.check(Schema.isPattern(/^(?:0|[1-9]\d*)$/)).pipe(
+  Schema.decodeTo(Schema.NumberFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
+)
 
 /** Lives in the `server.experimental` group (see `groups/experimental.ts`). */
 export const SessionViewEndpoints = [

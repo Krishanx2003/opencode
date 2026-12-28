@@ -2940,8 +2940,8 @@ export type ExperimentalPushSettingsSetOperation<E = never> = (
 
 export type ExperimentalSessionViewMessageInput = {
   readonly sessionID: Session.ID
-  readonly before?: string | undefined
-  readonly maxBytes?: string | undefined
+  readonly before?: number | undefined
+  readonly maxBytes?: number | undefined
 }
 export type ExperimentalSessionViewMessageOutput = {
   readonly messages: ReadonlyArray<
@@ -3298,7 +3298,7 @@ export type ExperimentalSessionViewMessageOperation<E = never> = (
 export type ExperimentalSessionViewPartInput = {
   readonly sessionID: Session.ID
   readonly messageID: SessionMessage.ID
-  readonly ordinal: string
+  readonly ordinal: number
   readonly detailRevision?: string | undefined
 }
 export type ExperimentalSessionViewPartOutput = {

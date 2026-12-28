@@ -6066,8 +6066,8 @@ export type ExperimentalPushSettingsSetOutput = { data: PushSettings }["data"]
 
 export type ExperimentalSessionViewMessageInput = {
   readonly sessionID: string
-  readonly before?: string | undefined
-  readonly maxBytes?: string | undefined
+  readonly before?: number | undefined
+  readonly maxBytes?: number | undefined
 }
 
 export type ExperimentalSessionViewMessageOutput = SessionViewPage
