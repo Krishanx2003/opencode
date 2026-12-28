@@ -444,6 +444,11 @@ impl ContenderPool {
     fn has_contenders(&self) -> bool {
         !self.contenders.is_empty()
     }
+
+    /// Bounded stderr tail of the contender with `pid`, if still tracked.
+    fn stderr_for(&self, pid: u32) -> String {
+        self.contenders.iter().find(|item| item.pid == pid).map_or_else(String::new, Contender::stderr_text)
+    }
 }
 
 impl Drop for ContenderPool {
@@ -546,6 +551,7 @@ pub(super) fn ensure(opts: &EnsureOptions<'_>, disposed: &AtomicBool) -> Result<
     let mut spawns: u32 = 0;
     let mut replaces: u32 = 0;
     let mut reported = RetryReport::Quiet;
+    let mut failed_replaced = false;
 
     loop {
         if disposed.load(Ordering::Relaxed) {
@@ -660,7 +666,24 @@ pub(super) fn ensure(opts: &EnsureOptions<'_>, disposed: &AtomicBool) -> Result<
         if let ProbeOutcome::Service(svc) = outcome {
             pool.service_answered();
             match decide(&svc, opts.version) {
-                Decision::Fail(err) => return Err(err),
+                Decision::Fail(err) => {
+                    // Read stderr before eviction releases it. A boot-failed service holds its port
+                    // and registration, so stop it and give one fresh service a chance to boot.
+                    let stderr = pool.stderr_for(svc.info.pid);
+                    if !failed_replaced && svc.compatible && svc.state == ServiceState::Failed && svc.info.pid != 0 {
+                        failed_replaced = true;
+                        eprintln!(
+                            "opencode-rune: background service (pid {}) failed to boot; stopping it and starting a fresh service",
+                            svc.info.pid
+                        );
+                        terminate(opts.file, &svc.info, opts.timing)?;
+                        pool.evict(svc.info.pid);
+                        pool.recruit_now();
+                        backoff.reset();
+                        continue;
+                    }
+                    return Err(if stderr.is_empty() { err } else { format!("{err}\n{stderr}") });
+                }
                 Decision::Reuse => {
                     pty_handoff::complete(opts.file, &svc.info);
                     let adopted_existing = !pool.owns_pid(svc.info.pid);

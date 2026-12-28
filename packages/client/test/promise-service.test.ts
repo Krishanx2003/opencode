@@ -93,15 +93,52 @@ test("passes the prepared handoff to the replacement server", async () => {
   expect(await Bun.file(registration + ".pty-handoff").exists()).toBe(false)
 })
 
-test("reports a failed registered service", async () => {
+test("stops a failed registered service before reporting it", async () => {
   await using fixture = await serviceFixture()
   const registration = fixture.registration
-  fixture.spawn("failed-owner")
+  const process = fixture.spawn("failed-owner")
   await fixture.waitForFile()
 
   await expect(ensure({ file: registration, version: "test", command: [] })).rejects.toThrow(
     "Background service failed to start",
   )
+  expect(process.exitCode).not.toBe(null)
+  expect(await Bun.file(registration).exists()).toBe(false)
+})
+
+test("recovers by starting a replacement for a failed registered service", async () => {
+  await using fixture = await serviceFixture()
+  const registration = fixture.registration
+  const failed = fixture.spawn("failed-owner")
+  await fixture.waitForFile()
+
+  const endpoint = await ensure(
+    { file: registration, version: "test", command: fixture.command("delayed", "100") },
+    { spawnDelay: 50 },
+  )
+  const replacement = await Bun.file(registration).json()
+  fixture.track(replacement.pid)
+
+  expect(failed.exitCode).not.toBe(null)
+  expect(replacement.pid).not.toBe(failed.pid)
+  expect(endpoint.url).toBe(replacement.url)
+})
+
+test("includes the replacement contender's stderr when it also fails to boot", async () => {
+  await using fixture = await serviceFixture()
+  const registration = fixture.registration
+  fixture.spawn("failed-owner")
+  await fixture.waitForFile()
+
+  const error = await ensure(
+    { file: registration, version: "test", command: fixture.command("failed-owner-stderr") },
+    { spawnDelay: 50 },
+  ).catch((cause: unknown) => cause)
+
+  expect(error).toBeInstanceOf(Error)
+  if (!(error instanceof Error)) throw error
+  expect(error.message).toContain("Background service failed to start")
+  expect(error.message).toContain("database initialization denied")
 })
 
 test("retains a contender failure until the deadline while its survivor stalls", async () => {

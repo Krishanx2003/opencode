@@ -10,8 +10,8 @@ import { isolatedEnv } from "./fixture/environment"
 
 // Real `serve --service` processes driven by the real CLI commands and client. Only behavior that
 // needs real processes lives here; the client's lifecycle decisions are covered by fixture tests in
-// packages/client/test. Every case ends with exactly one live server, registered and answering on
-// the configured port, which a stop removes without leftovers.
+// packages/client/test. Successful starts end with exactly one live server, registered and answering
+// on the configured port, which a stop removes without leftovers; failed starts leave none.
 
 const entry = path.join(import.meta.dir, "../src/index.ts")
 const serviceTest = process.platform === "win32" ? test.skip : test.concurrent
@@ -119,15 +119,11 @@ serviceTest(
 
 
 serviceTest(
-  "a server that fails to boot reports the failure without respawning",
+  "a server that fails to boot reports the failure without leaving a stale server",
   async () => {
     await using home = await serviceHome({ failBoot: true })
 
     await expect(cli(home, "service", "start")).rejects.toThrow("Background service failed to start")
-
-    // A slow first boot can let a second startup attempt begin; it loses the port and exits.
-    const info = await until(() => snapshot(home).then((state) => state.info))
-    await observe(home, (state) => state.servers.length === 1 && state.servers[0] === info.pid)
     await stopped(home)
   },
   120_000,

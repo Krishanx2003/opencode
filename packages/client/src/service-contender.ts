@@ -103,6 +103,10 @@ export function contenderPool(timing: EnsureTiming) {
     recruitNow() {
       lastSpawn = Date.now() - spawnDelay
     },
+    /** Bounded stderr tail collected from the contender registered as `pid`, if still tracked. */
+    stderr(pid: number) {
+      return [...contenders].find((item) => item.child.pid === pid)?.stderr() ?? ""
+    },
     /** Collect finished attempts. Returns the startup failure once no attempt is left alive. */
     reap() {
       const finished = [...contenders].filter(contenderFinished)

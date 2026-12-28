@@ -31,6 +31,7 @@ export async function ensure(options: EnsureOptions = {}): Promise<Endpoint> {
   const pool = contenderPool(timing)
   let timeouts: { readonly info: Info; readonly count: number } | undefined
   let announced = false
+  let failedReplaced = false
 
   const announce = (reason: "missing" | "version-mismatch", previousVersion?: string) => {
     if (announced) return
@@ -72,7 +73,23 @@ export async function ensure(options: EnsureOptions = {}): Promise<Endpoint> {
         pool.serviceAnswered()
         const service = registration.service
         const decision = decide(service, options)
-        if (decision._tag === "fail") throw decision.error
+        if (decision._tag === "fail") {
+          const stderr = pool.stderr(service.info.pid)
+          // A boot-failed service stays alive holding its port and registration. Stop it so the
+          // next launch (or one bounded retry here) can start a healthy service instead.
+          if (service.state === "failed") {
+            await terminate(service.info, options, timing).catch(() => undefined)
+            pool.evict(service.info.pid)
+            if (!failedReplaced && (options.command === undefined || options.command.length > 0)) {
+              failedReplaced = true
+              announce("missing")
+              pool.recruitNow()
+              await delay(timing.pollInterval)
+              continue
+            }
+          }
+          throw stderr ? new Error(`${decision.error.message}\n${stderr}`, { cause: decision.error }) : decision.error
+        }
         if (decision._tag === "reuse") {
           await PtyHandoff.complete(options.file ?? fallback(), service.info)
           return service.endpoint

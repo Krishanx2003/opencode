@@ -51,6 +51,7 @@ export const ensure = Effect.fn("service.ensure")(function* (options: EnsureOpti
   const pool = contenderPool(timing)
   let timeouts: { readonly info: Info; readonly count: number } | undefined
   let announced = false
+  let failedReplaced = false
   const announce = (reason: "missing" | "version-mismatch", previousVersion?: string) =>
     Effect.sync(() => {
       if (announced) return
@@ -90,7 +91,24 @@ export const ensure = Effect.fn("service.ensure")(function* (options: EnsureOpti
     if (service !== undefined) {
       pool.serviceAnswered()
       const decision = decide(service, options)
-      if (decision._tag === "fail") return yield* Effect.fail(decision.error)
+      if (decision._tag === "fail") {
+        const stderr = pool.stderr(service.info.pid)
+        // A boot-failed service stays alive holding its port and registration. Stop it so the
+        // next launch (or one bounded retry here) can start a healthy service instead.
+        if (service.state === "failed") {
+          yield* terminate(service.info, options, timing).pipe(Effect.ignore)
+          pool.evict(service.info.pid)
+          if (!failedReplaced && (options.command === undefined || options.command.length > 0)) {
+            failedReplaced = true
+            yield* announce("missing")
+            pool.recruitNow()
+            return Option.none()
+          }
+        }
+        return yield* Effect.fail(
+          stderr ? new Error(`${decision.error.message}\n${stderr}`, { cause: decision.error }) : decision.error,
+        )
+      }
       if (decision._tag === "reuse") {
         yield* Effect.tryPromise(() => PtyHandoff.complete(options.file ?? fallback(), service.info))
         return Option.some(service)

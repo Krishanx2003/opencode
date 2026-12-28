@@ -3,6 +3,7 @@ import { appendFile, rename, rm, writeFile } from "node:fs/promises"
 const [registration, mode, delay] = process.argv.slice(2)
 if (registration === undefined || mode === undefined) throw new Error("Missing service fixture arguments")
 if (mode === "failed") process.exit(1)
+if (mode === "failed-owner-stderr") process.stderr.write("database initialization denied\n")
 if (mode === "stderr-failed") {
   process.stderr.write("x".repeat(16_384) + "\nactionable startup failure\n")
   process.exit(1)
@@ -91,7 +92,7 @@ const server = Bun.serve({
         { version, pid: process.pid, urls: [server.url.toString()], paths: { tmp: "/tmp/opencode" } },
         { status: 503 },
       )
-    if (mode === "failed-owner")
+    if (mode === "failed-owner" || mode === "failed-owner-stderr")
       return Response.json(
         { version, pid: process.pid, urls: [server.url.toString()], paths: { tmp: "/tmp/opencode" } },
         { status: 500 },
